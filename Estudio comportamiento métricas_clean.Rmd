@@ -1,0 +1,551 @@
+---
+title: "Estudio comportamiento métricas"
+subtitle: "Trabajo final de Máster"
+date: '`r format(Sys.Date(), "%e de %B, %Y")`'
+author: "Jesús Castro Puntero"
+output:
+  bookdown::html_document2:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+    fig_caption: true
+    df_print: paged
+    # css: styles.css
+    list-of-figures: true
+# bibliography: Bibliography_TFM.bib
+# csl: ieee.csl
+# link-citations: true
+---
+
+```{r setup, include=FALSE, message=FALSE, warning=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+```
+
+# Estudio del comportamiento métricas ecológicas
+
+Una vez consolidados el desarrollo del simulador para poder afectar a la estructura de las tablas ASV a estudiar, tanto entre muestras como intramuestras así como a diferentes aspectos de la riqueza y habiendo adaptado y expandido el algoritmo *Add-one* y el sistema de filtrado como se detalla en el informe más extensamente, se realizará un pequeño estudio coomparativo entre métricas candidatas al cálculo de K como índice para la detección de ASVs artefactos vs ASVs reales pero raros.
+
+## Observaciones generales previas
+
+### En cuanto al cálculo de K
+
+En los gráficos comparativos de cálculos de K se comparará la sensibilidad de K ante la reintroducción de los ASV previamente filtrados y reintroducidos uno a uno ordenados por el sistema *score* definido en el informe. En estos gráficos se comparará K_old, basada en trabajos anteriores, y K_new, la propuesta por este proyecto, definidas como:
+
+$$
+K_{\text{old}} = \text{Pielou} \times \text{Bray-Curtis}
+$$
+$$
+K_{\text{new}} = \text{Chao1} \times \text{Aitchison}
+$$
+
+Además, nótese que en el valor de K en estos gráficos viene expresado como delta_K, aludiendo al cambio que produce la reintroducción de cada ASV respecto al valor base sin introducirlo.
+
+
+### En cuanto al análisis de métricas
+
+En los siguientes gráficos se pueden observar ciertos patrones en común generales a las distintas gráficas. Se anotará en los análisis aquellos resultados que difieran de las siguientes premisas generales:
+
+**Métricas alfa**
+
+* A excepción de Chao1, se puede observar que no hay diferencias significativas entre las métricas alfa antes y después del filtraje.
+
+**Métricas beta**
+
+* Observamos que Bray-Curtis tiene la menor diferencia entre su versión filtrada y sin filtrar.
+* En el análisis PCoA basado en la distancia de Aitchison podemos ver una mejor división entre grupos y una mayor diferencia entre la tabla filtrada y sin filtrar
+
+```{r, message=FALSE, warning=FALSE}
+source("Merged_functions_clean.R")
+```
+
+### En cuanto a la parametrización del simulador
+
+A continuación se hace una breve descripción de los argumentos que acepta `simulate_asv`, función propia utilizada para simular las tablas ASV.
+
+* **asv_table**: matriz original de abundancias de ASVs que servirá como base para la simulación.
+
+* **dist**r: define la distribución estadística usada para distorsionar las abundancias relativas.
+
+* **evenness**: controla cuán homogéneas o desiguales son las abundancias simuladas.
+
+* **noise**: añade ruido aditivo uniforme a las abundancias simuladas.
+
+* **richness_factor**: multiplica o reduce el número total de ASVs presentes en la simulación.
+
+* **coms**: número de comunidades diferentes a simular.
+
+* **columns**: número de réplicas o muestras por cada comunidad.
+
+* **shuffle_strength**: grado de reordenamiento de abundancias entre comunidades (diferencias entre comunidades).
+
+* **rep_shuffle_strength**: grado de reordenamiento dentro de las réplicas de una misma comunidad (diferencias dentro de comunidad).
+
+* **per_sample_sd**: intensidad del ruido multiplicativo lognormal aplicado a cada muestra.
+
+* **misasv**: proporción de ASVs a forzar a cero aleatoriamente
+
+* **mode**: define si la salida será proporciones relativas ("relative") o conteos simulados ("counts").
+
+* **depth**: profundidad de secuenciación media usada para convertir a conteos.
+
+* **depth.sd**: variación entre profundidades de secuenciación de cada muestra.
+
+* **NMDS**: indica si debe ejecutarse y devolverse un análisis NMDS de la matriz simulada
+
+# Estudio en casos reales
+
+A continuación se muestra el análisis de métricas realizado sobre la tabla original de ASVs basada en el estudio de Mejia et al. (2022), con muestras tommadas a 5 profundidades diferentes en las que se concluyó en el informe anterior que sólo había diferencias significativas en cuanto a la composición de las comunidades entre las muestras más superficiales (tomadas a 0.15 m) y las demás.
+
+```{r load and res1, message=FALSE, warning=FALSE}
+# # Cargamos la tabla de conteos
+load("01_brownfield_16S_ASVtable_filtered.Rdata")
+
+# Cargamos los metadatos del experimento asociado
+load("01_brownfield_16S_metadata_formatted.Rdata")
+# 
+
+res1<-k_finetune_sequential(data.frame(t(asvdf)))
+
+```
+
+
+```{r fig1, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+p1<-plot_alpha(res1)
+
+p3<-pcoa_beta(res1)
+
+p1 / p3
+```
+```{r fig2, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_all_K_panels(res1)
+```
+
+También realizaremos el análisis de métrica en la comunidad superficial, como ejemplo de comunidad uniforme. Cabe destacar que, aunque en el informe anterior no se encontraron diferencias significativas, esta comunidad es ligeramente heterogénea ya que está diferenciadas por la presencia de contaminantes en el suelo donde fueron tomadas las muestras.
+
+```{r, message=FALSE, warning=FALSE}
+# Filtered OG
+asv_t<-t(asvdf)
+asv_filtrado <- asv_t[ meta$sample_depth == 0.15, ]
+asv_filtrado <- asv_filtrado[, colSums(asv_filtrado) > 0]
+
+res2 <- k_finetune_sequential(data.frame(asv_filtrado))
+```
+
+```{r fig3, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+p1<-plot_alpha(res2)
+
+p3<-pcoa_beta(res2)
+
+p1 / p3
+```
+
+```{r fig4, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_all_K_panels(res2)
+```
+
+
+# Simulación base
+
+A continuación definiremos una primera simulación base a modo de ejemplo basada en la tabla ASV sin filtrar original del estudio de Mejia et al.  @mejia_2022_soil. Como base, se establecerá una tabla ASV de 462 y 60 columnas (con 6 comunidades simuladas débilmente heterogéneas), un porcentaje de ASVs faltantes por muestra de 5% con una aplicación de generación de factores basada en una distribución lognormal de *meanlog = 0* y *sdlog = 1 *.
+
+```{r, message=FALSE, warning=FALSE}
+set.seed(123)
+sim0<-simulate_asv(asvdf,
+                   richness_factor = 1,
+                   distr="lognormal_standard",
+                   coms=6,
+                   columns=10,
+                   misasv=0.05,
+                   evenness=1,
+                   noise=0.000001,
+                   NMDS=FALSE)
+base <- k_finetune_sequential(data.frame(t(sim0$simulated_table)))
+```
+
+```{r fig5, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+p1<-plot_alpha(base)
+
+p3<-pcoa_beta(base)
+
+p1 / p3
+```
+
+```{r fig6, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_all_K_panels(base)
+```
+
+# Variación riqueza
+
+A continuación se realizará una comparación de métricas con alteración en la riqueza, basadas en la simulación base anterior.
+
+## Aumento de riqueza (aumento del 50%)
+
+```{r, message=FALSE, warning=FALSE}
+set.seed(123)
+sim0<-simulate_asv(asvdf,
+                   richness_factor = 1.5,
+                   distr="lognormal_standard",
+                   coms=6,
+                   columns=10,
+                   misasv=0.05,
+                   evenness=1,
+                   noise=0.000001,
+                   NMDS=FALSE)
+aumenta_richness <-k_finetune_sequential(data.frame(t(sim0$simulated_table)))
+```
+
+```{r fig7, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+p1<-plot_alpha(aumenta_richness)
+
+p3<-pcoa_beta(aumenta_richness)
+
+p1 / p3
+```
+
+```{r fig8, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_all_K_panels(aumenta_richness)
+```
+
+## Disminución de riqueza (disminución del 50%)
+
+```{r, message=FALSE, warning=FALSE}
+set.seed(123)
+sim0<-simulate_asv(asvdf,
+                   richness_factor = 0.5,
+                   distr="lognormal_standard",
+                   coms=6,
+                   columns=10,
+                   misasv=0.05,
+                   evenness=1,
+                   noise=0.000001,
+                   NMDS=FALSE)
+disminuye_richness <- k_finetune_sequential(data.frame(t(sim0$simulated_table)))
+```
+
+```{r fig9, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+p1<-plot_alpha(disminuye_richness)
+
+p3<-pcoa_beta(disminuye_richness)
+
+p1 / p3
+```
+
+```{r fig10, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_all_K_panels(disminuye_richness)
+```
+
+## Comparación rich vs poor (resumen)
+
+```{r fig11, message=FALSE, warning=FALSE}
+plot_multiple_alpha(aumenta_richness,base,disminuye_richness)
+```
+
+```{r fig 12, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_multiple_beta(aumenta_richness,base,disminuye_richness)
+```
+
+# Variación distribución
+
+A continuación se realizará una comparación de métricas con alteración en la riqueza, basadas en la simulación base anterior. Las distribuciones `_adjusted` calculan la media y desviación estándar a partir de las tablas originales.
+
+## Distribución lognormal_adjusted
+```{r, message=FALSE, warning=FALSE}
+set.seed(123)
+sim0<-simulate_asv(asvdf,
+                   richness_factor = 1,
+                   distr="lognormal_adjusted",
+                   coms=6,
+                   columns=10,
+                   misasv=0.05,
+                   evenness=1,
+                   noise=0.000001,
+                   NMDS=FALSE)
+lognormal_adjusted <- k_finetune_sequential(data.frame(t(sim0$simulated_table)))
+```
+
+```{r fig15, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+p1<-plot_alpha(lognormal_adjusted)
+
+p3<-pcoa_beta(lognormal_adjusted)
+
+p1 / p3
+```
+
+```{r fig16, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_all_K_panels(lognormal_adjusted)
+```
+
+## nbinomial_adjusted
+
+```{r, message=FALSE, warning=FALSE}
+set.seed(123)
+sim0<-simulate_asv(asvdf,
+                   richness_factor = 1,
+                   distr="nbinomial_adjusted",
+                   coms=6,
+                   columns=10,
+                   misasv=0.05,
+                   evenness=1,
+                   noise=0.000001,
+                   NMDS=FALSE)
+nbinomial_adjusted <- k_finetune_sequential(data.frame(t(sim0$simulated_table)))
+```
+
+```{r fig17, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+p1<-plot_alpha(nbinomial_adjusted)
+
+p3<-pcoa_beta(nbinomial_adjusted)
+
+p1 / p3
+```
+
+```{r fig18, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_all_K_panels(nbinomial_adjusted)
+```
+
+## Comparación distribución abundancias relativas (resumen)
+
+
+```{r fig19, message=FALSE, warning=FALSE}
+plot_multiple_alpha(base,lognormal_adjusted,nbinomial_adjusted)
+```
+
+```{r fig 20, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_multiple_beta(base,lognormal_adjusted,nbinomial_adjusted)
+```
+
+# Variación estructura
+
+A continuación, variaremos la estructura, afectando al número de comunidades sin modificar el número de ASVs generados. Mostraremos la homogeneidad/heterogeneidad de las comunidades simuladas con los plots NMDS basados en las distancias de Bray-Curtis.
+
+## Una comunidad
+
+```{r, message=FALSE, warning=FALSE}
+set.seed(123)
+sim0<-simulate_asv(asvdf,
+                   richness_factor = 1,
+                   distr="lognormal_standard",
+                   coms=1,
+                   columns=60,
+                   misasv=0.05,
+                   evenness=1,
+                   noise=0.000001,
+                   NMDS=TRUE)
+one_com <- k_finetune_sequential(data.frame(t(sim0$simulated_table)))
+```
+
+```{r fig21, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+p1<-plot_alpha(one_com)
+
+p3<-pcoa_beta(one_com)
+
+p1 / p3
+```
+
+```{r fig22, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_all_K_panels(one_com)
+```
+
+## Dos comunidades
+
+### Homogénea
+
+```{r, message=FALSE, warning=FALSE}
+set.seed(123)
+sim0<-simulate_asv(asvdf,
+                   richness_factor = 1,
+                   distr="lognormal_standard",
+                   coms=2,
+                   columns=30,
+                   misasv=0.05,
+                   shuffle_strength = 0.012,
+                   evenness=1,
+                   noise=0.000001,
+                   NMDS=TRUE)
+two_com_homo <- k_finetune_sequential(data.frame(t(sim0$simulated_table)))
+```
+
+```{r fig23, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+p1<-plot_alpha(two_com_homo)
+
+p3<-pcoa_beta(two_com_homo)
+
+p1 / p3
+```
+
+```{r fig24, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_all_K_panels(two_com_homo)
+```
+
+### Heterogénea
+
+```{r, message=FALSE, warning=FALSE}
+set.seed(123)
+sim0<-simulate_asv(asvdf,
+                   richness_factor = 1,
+                   distr="lognormal_standard",
+                   coms=2,
+                   columns=30,
+                   misasv=0.05,
+                   shuffle_strength = 0.2,
+                   evenness=1,
+                   noise=0.000001,
+                   NMDS=TRUE)
+two_com_hetero <- k_finetune_sequential(data.frame(t(sim0$simulated_table)))
+```
+
+```{r fig25, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+p1<-plot_alpha(two_com_hetero)
+
+p3<-pcoa_beta(two_com_hetero)
+
+p1 / p3
+```
+
+```{r fig26, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_all_K_panels(two_com_hetero)
+```
+
+## Seis comunidades
+
+### Homogénea
+
+```{r, message=FALSE, warning=FALSE}
+set.seed(123)
+sim0<-simulate_asv(asvdf,
+                   richness_factor = 1,
+                   distr="lognormal_standard",
+                   coms=6,
+                   columns=10,
+                   misasv=0.05,
+                   shuffle_strength = 0.01,
+                   evenness=1,
+                   noise=0.000001,
+                   NMDS=TRUE)
+six_com_homo <- k_finetune_sequential(data.frame(t(sim0$simulated_table)))
+```
+
+```{r fig27, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+p1<-plot_alpha(six_com_homo)
+
+p3<-pcoa_beta(six_com_homo)
+
+p1 / p3
+```
+
+```{r fig28, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_all_K_panels(six_com_homo)
+```
+
+
+### Heterogénea
+
+```{r, message=FALSE, warning=FALSE}
+set.seed(123)
+sim0<-simulate_asv(asvdf,
+                   richness_factor = 1,
+                   distr="lognormal_standard",
+                   coms=6,
+                   columns=10,
+                   misasv=0.05,
+                   shuffle_strength = 0.5,
+                   evenness=1,
+                   noise=0.000001,
+                   NMDS=TRUE)
+six_com_hetero <- k_finetune_sequential(data.frame(t(sim0$simulated_table)))
+```
+
+```{r fig29, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+p1<-plot_alpha(six_com_hetero)
+
+p3<-pcoa_beta(six_com_hetero)
+
+p1 / p3
+```
+
+```{r fig30, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_all_K_panels(six_com_hetero)
+```
+
+## Comparación variación comunidades (resumen)
+
+
+```{r fig31,fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_multiple_alpha(one_com,two_com_homo,two_com_hetero,six_com_homo,six_com_hetero)
+```
+
+```{r fig32, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_multiple_beta(one_com,two_com_homo,two_com_hetero,six_com_homo,six_com_hetero)
+```
+
+# Variación evenness
+
+A continuación, anallizaremos como la dominancia/igualdad en la composición de ASVs afecta sobre las métricas. Para que el argumento de `evenness` no tenga afecto sobre la separación de las comunidades, se trabajará con la simulación de una sola comunidad.
+
+## Estructura uniforme
+
+```{r, message=FALSE, warning=FALSE}
+set.seed(123)
+sim0<-simulate_asv(asvdf,
+                   richness_factor = 1,
+                   distr="lognormal_standard",
+                   coms=1,
+                   columns=60,
+                   misasv=0.05,
+                   evenness=0.5,
+                   noise=0.000001,
+                   NMDS=FALSE)
+even <- k_finetune_sequential(data.frame(t(sim0$simulated_table)))
+```
+
+```{r fig33, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+p1<-plot_alpha(even)
+
+p3<-pcoa_beta(even)
+
+p1 / p3
+```
+
+```{r fig34, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_all_K_panels(even)
+```
+
+## Estructura dominada
+
+
+```{r, message=FALSE, warning=FALSE}
+set.seed(123)
+sim0<-simulate_asv(asvdf,
+                   richness_factor = 1,
+                   distr="lognormal_standard",
+                   coms=1,
+                   columns=60,
+                   misasv=0.05,
+                   evenness=1.5,
+                   noise=0.000001,
+                   NMDS=FALSE)
+dominated <- k_finetune_sequential(data.frame(t(sim0$simulated_table)))
+```
+
+```{r fig35 , fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+p1<-plot_alpha(dominated)
+
+p3<-pcoa_beta(dominated)
+
+p1 / p3
+```
+
+```{r fig36, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_all_K_panels(dominated)
+```
+
+## Comparación igualitaria vs dominada (resumen)
+
+
+```{r fig37, message=FALSE, warning=FALSE}
+plot_multiple_alpha(dominated,one_com,even)
+```
+
+```{r fig38, fig.height=9, fig.width=8, message=FALSE, warning=FALSE}
+plot_multiple_beta(dominated,one_com,even)
+```
